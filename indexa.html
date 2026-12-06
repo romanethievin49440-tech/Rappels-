@@ -1,0 +1,218 @@
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mon Planning</title>
+<meta name="theme-color" content="#f3cbd2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mon Planning">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+html, body { width: 100%; margin: 0; padding: 10px; -webkit-text-size-adjust: 100%; }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, sans-serif; font-size: 16px; background-color: #fdfaf7; color: #555; }
+.banner-header { background-color: #f3cbd2; height: 60px; display: flex; justify-content: center; align-items: center; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 25px; }
+.banner-header h1 { color: #ffffff; font-size: 18px; font-weight: bold; text-transform: uppercase; letter-spacing: 2px; margin: 0; }
+.main-container { max-width: 900px; margin: 0 auto; }
+nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+.nav-btn { padding: 15px; border-radius: 8px; border: 1px solid #eaeaea; background: #fff; font-weight: 600; cursor: pointer; color: #6a5893; font-size: 14px; }
+input, select { width: 100%; padding: 12px; margin-bottom: 5px; border: 1px solid #ddd; border-radius: 6px; font-size: 16px !important; }
+.cat-box { background: #fff; border: 1px solid #f0e6e6; border-radius: 8px; padding: 10px; margin-bottom: 15px; }
+.cat-title { font-size: 0.7em; color: #b2b2e6; font-weight: bold; text-transform: uppercase; margin-bottom: 8px; border-bottom: 1px solid #f9f2f2; }
+.card { padding: 10px 0; border-bottom: 1px solid #fcfcfc; display: flex; align-items: center; }
+.card-content { flex-grow: 1; cursor: pointer; }
+.card-title { font-weight: 600; font-size: 15px; display: block; }
+.card-sub { font-size: 12px; color: #aaa; }
+input[type="checkbox"] { -webkit-appearance: none; width: 22px; height: 22px; border: 2px solid #b2b2e6; border-radius: 50%; cursor: pointer; }
+input[type="checkbox"]:checked { background-color: #b2b2e6; }
+.btn-add { width: 100%; padding: 15px; background-color: #accda2; color: white; border: none; border-radius: 8px; font-weight: bold; margin-top: 15px; }
+.screen { display: none; } .active { display: block; }
+h3 { color: #555; font-size: 1.2em; font-weight: bold; margin: 30px 0 15px 0; padding-bottom: 5px; border-bottom: 2px solid #f3cbd2; text-transform: capitalize; }
+</style>
+
+<div class="banner-header"><h1>Mon Planning</h1></div>
+
+<div class="main-container">
+    <nav>
+        <button class="nav-btn" onclick="afficherVue('aujourdhui')">Aujourd'hui</button>
+        <button class="nav-btn" onclick="afficherVue('programme')">Programmé</button>
+        <button class="nav-btn" onclick="exporterFichier()">💾 Sauvegarder</button>
+        <button class="nav-btn" onclick="document.getElementById('fileInput').click()">📂 Restaurer</button>
+    </nav>
+    <input type="file" id="fileInput" style="display:none" onchange="importerFichier(event)">
+
+    <div id="aujourdhui" class="screen active"><div id="liste-aujourdhui"></div></div>
+
+    <div id="programme" class="screen">
+        <div class="add-form">
+            <h3 id="form-title">Ajouter un rappel</h3>
+            <input type="hidden" id="edit-id">
+            <label>Titre</label>
+            <input type="text" id="titre" placeholder="Nom de la tâche">
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;"><label>Date</label><input type="date" id="date"></div>
+                <div style="flex:1;"><label>Heure</label><input type="time" id="heure"></div>
+            </div>
+            <label>Répétition</label>
+            <select id="repetition">
+                <option value="aucune">Aucune</option>
+                <option value="1">Tous les jours</option>
+                <option value="2">Tous les 2 jours</option>
+                <option value="7">Toutes les semaines</option>
+                <option value="14">Toutes les 2 semaines</option>
+                <option value="21">Toutes les 3 semaines</option>
+                <option value="30">Tous les mois</option>
+                <option value="90">Tous les 3 mois</option>
+                <option value="365">Tous les ans</option>
+            </select>
+            <label>Moment</label>
+            <select id="categorie">
+                <option 
+value="Autres">Autres</option> 
+              <option                     value="Matin">Matin</option>
+                <option 
+value="Après-midi">Après-midi</option>
+                <option 
+value="Soir">Soir</option>
+            </select>
+            <button class="btn-add" id="btn-save" onclick="ajouterTache()">➕ Ajouter</button>
+        </div>
+        <div id="liste-programme"></div>
+    </div>
+</div>
+
+<script>
+let taches = [];
+try { taches = JSON.parse(localStorage.getItem('mesTaches') || "[]"); } catch (e) { taches = []; }
+let dbDoc = null;
+
+async function exporterFichier() {
+    const data = localStorage.getItem('mesTaches') || JSON.stringify(taches);
+    try {
+        const dl = window.claude && claude.use ? await claude.use('downloads') : null;
+        if (dl) {
+            try { await dl.save({ filename: 'sauvegarde_planning.json', data: data }); }
+            catch (err) { if (!err || err.code !== 'declined') alert("La sauvegarde n'a pas pu être enregistrée."); }
+            return;
+        }
+    } catch (e) {}
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sauvegarde_planning.json';
+    a.click();
+}
+
+function importerFichier(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const content = e.target.result;
+        localStorage.setItem('mesTaches', content);
+        taches = JSON.parse(content);
+        pousserCloud();
+        render();
+        alert("Restauration réussie depuis le fichier !");
+    };
+    reader.readAsText(file);
+}
+
+function afficherVue(vue) {
+    document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+    document.getElementById(vue).style.display = 'block';
+}
+
+function ajouterTache() {
+    const idInput = document.getElementById('edit-id').value;
+    const titre = document.getElementById('titre').value;
+    if (!titre) { alert("Veuillez entrer un titre."); return; }
+    if (idInput && idInput !== "") {
+        let t = taches.find(t => t.id == idInput);
+        if (t) { t.titre = titre; t.date = document.getElementById('date').value; t.heure = document.getElementById('heure').value; t.rep = document.getElementById('repetition').value; t.cat = document.getElementById('categorie').value; }
+    } else {
+        taches.push({ id: Date.now(), titre: titre, date: document.getElementById('date').value || new Date().toISOString().split('T')[0], heure: document.getElementById('heure').value || "00:00", rep: document.getElementById('repetition').value, cat: document.getElementById('categorie').value });
+    }
+    document.getElementById('edit-id').value = ""; document.getElementById('titre').value = "";
+    sauvegarder();
+}
+
+function modifierTache(id) {
+    let t = taches.find(t => t.id == id);
+    if (!t) return;
+    document.getElementById('edit-id').value = t.id; document.getElementById('titre').value = t.titre; document.getElementById('date').value = t.date; document.getElementById('heure').value = t.heure; document.getElementById('repetition').value = t.rep; document.getElementById('categorie').value = t.cat;
+    document.getElementById('form-title').innerText = "Modifier le rappel"; document.getElementById('btn-save').innerText = "💾 Enregistrer";
+    afficherVue('programme');
+}
+
+function cocherTache(id) {
+    let t = taches.find(tache => tache.id === id);
+    if (t.rep && t.rep !== "aucune") {
+        let d = new Date(t.date);
+        d.setDate(d.getDate() + parseInt(t.rep));
+        taches.push({ ...t, id: Date.now() + Math.random(), date: d.toISOString().split('T')[0] });
+    }
+    taches = taches.filter(tache => tache.id !== id);
+    sauvegarder();
+}
+
+function sauvegarder() { localStorage.setItem('mesTaches', JSON.stringify(taches)); pousserCloud(); render(); }
+
+function pousserCloud() {
+    const maj = Date.now();
+    try { localStorage.setItem('mesTachesMaj', String(maj)); } catch (e) {}
+    if (dbDoc) dbDoc.set({ json: JSON.stringify(taches), maj: maj }).catch(function () {});
+}
+
+async function initCloud() {
+    try {
+        if (!(window.claude && claude.use)) return;
+        const user = await claude.use('user');
+        const db = await claude.use('db');
+        if (!user || !db) return;
+        const id = await user.id();
+        if (!id) return;
+        dbDoc = db.collection('data/users/' + id).doc('planning');
+        const snap = await dbDoc.get();
+        const majLocale = parseInt(localStorage.getItem('mesTachesMaj') || '0', 10) || 0;
+        if (snap.exists) {
+            const d = snap.data() || {};
+            if ((d.maj || 0) > majLocale) {
+                taches = JSON.parse(d.json || '[]');
+                localStorage.setItem('mesTaches', JSON.stringify(taches));
+                localStorage.setItem('mesTachesMaj', String(d.maj));
+                render();
+                return;
+            }
+            if ((d.maj || 0) === majLocale) return;
+        }
+        if (taches.length > 0 || snap.exists) {
+            dbDoc.set({ json: JSON.stringify(taches), maj: majLocale || Date.now() }).catch(function () {});
+        }
+    } catch (e) {}
+}
+
+function cardHtml(t) {
+    return `<div class="card"><div class="card-content" onclick="modifierTache(${t.id})"><span class="card-title">${t.titre}</span><span class="card-sub">${t.heure} ${t.cat !== 'Autres' ? '• ' + t.cat : ''}</span></div><input type="checkbox" onchange="event.stopPropagation(); cocherTache(${t.id})"></div>`;
+}
+
+function render() {
+    const auj = new Date().toISOString().split('T')[0];
+    const listAuj = document.getElementById('liste-aujourdhui');
+    const listProg = document.getElementById('liste-programme');
+    listAuj.innerHTML = ""; listProg.innerHTML = "";
+    taches.sort((a,b) => (a.date+a.heure).localeCompare(b.date+b.heure));
+    
+    ["Autres", "Matin", "Après-midi", "Soir"].forEach(cat => {
+        const catTaches = taches.filter(t => t.date === auj && t.cat === cat);
+        if (catTaches.length > 0) { listAuj.innerHTML += `<div class="cat-box"><div class="cat-title">${cat}</div>` + catTaches.map(t => cardHtml(t)).join('') + `</div>`; }
+    });
+    
+    const dates = [...new Set(taches.map(t => t.date))];
+    dates.forEach(d => {
+        const dForm = new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+        listProg.innerHTML += `<h3>${dForm}</h3>` + taches.filter(t => t.date === d).map(t => cardHtml(t)).join('');
+    });
+}
+render();
+initCloud();
+</script>
